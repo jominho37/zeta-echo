@@ -13,7 +13,7 @@
 
   Zeta.onSend((text, force) => {
     if (!room) return null;
-    const seed = Rules.pickRecall(room, { force });
+    const seed = force ? room.seeds[0] : Rules.pickRecall(room);
     room = Rules.afterSend(room, text, seed);
     chrome.storage.local.set({ [key]: room });
     return seed && Rules.writeNote(seed, room.turn);
