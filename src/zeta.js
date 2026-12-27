@@ -55,9 +55,6 @@
     document.addEventListener('click', handle, true);
   }
 
-  const onFocus = (callback) =>
-    document.addEventListener('focusin', ({ target }) => target.matches(SELECTOR.input) && callback());
-
   // 붙인 문장을 가렸다가, 답변이 끝나면 짧은 표시로 바꾼다. 글자는 그대로 두고 속성만 단다(모양은 style.css).
   function labelNotes(toLabel) {
     const turns = [...document.querySelectorAll(SELECTOR.turn)].sort((a, b) => a.dataset.index - b.dataset.index);
@@ -76,5 +73,5 @@
     label();
   }
 
-  globalThis.Zeta = { onSend, onFocus, watchNotes };
+  globalThis.Zeta = { onSend, watchNotes };
 })();

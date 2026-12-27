@@ -68,6 +68,30 @@ test('새로고침해도 기억한다', async () => {
   assert.equal(await note().count(), 1);
 });
 
+test('새로고침 없이 방을 옮겨도 다른 방의 말은 섞지 않는다', async () => {
+  await say('비 오는 날은 싫어.');
+  await finish();
+  await page.evaluate((url) => history.pushState({}, '', url), roomUrl((roomNumber += 1)));
+  await page.waitForTimeout(200);
+  await say('여긴 다른 방.', 'Alt+Enter');
+  assert.equal(await note().count(), 0);
+});
+
+test('같은 방을 두 탭에서 열어도 기억을 덮어쓰지 않는다', async () => {
+  const other = await browser.newPage();
+  await other.goto(roomUrl(roomNumber));
+  await other.waitForTimeout(300);
+  await say('비 오는 날은 싫어.');
+  const otherBox = other.frames().find((frame) => frame.url().includes('pingpong')).locator('textarea');
+  await otherBox.fill('응.');
+  await otherBox.press('Enter');
+  await other.waitForTimeout(1100);
+  await other.close();
+  await finish();
+  await say('나 왔어.', 'Alt+Enter');
+  assert.equal(await note().count(), 1);
+});
+
 test('못 보낸 말은 기억하지 않고, 붙인 문장만 떼어 낸다', async () => {
   await say('비 오는 날은 싫어.');
   await finish();
