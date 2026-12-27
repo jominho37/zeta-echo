@@ -1,0 +1,17 @@
+/* 붙인 문장: 답변 전에는 숨기고, 끝나면 짧은 표시로 보인다. 누르면 실제로 보낸 문장이 펼쳐진다. */
+[data-echo=''] {
+  display: none;
+}
+
+[data-echo]:not([data-echo-open]) {
+  font-size: 0;
+}
+
+[data-echo]::after {
+  content: attr(data-echo);
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.75;
+  cursor: pointer;
+}
