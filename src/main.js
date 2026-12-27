@@ -14,7 +14,8 @@
   Zeta.onSend((text, force) => {
     const sentIn = chat;
     if (!sentIn.room) return { commit() {} };
-    const seed = force ? sentIn.room.seeds[0] : Rules.pickRecall(sentIn.room);
+    const openStar = text.split('*').length % 2 === 0; // 짝이 안 맞는 *가 있으면 붙인 문장이 화면에 드러난다.
+    const seed = openStar ? null : force ? sentIn.room.seeds[0] : Rules.pickRecall(sentIn.room);
     const next = Rules.afterSend(sentIn.room, text, seed);
     return {
       note: seed && Rules.writeNote(seed, next.turn),

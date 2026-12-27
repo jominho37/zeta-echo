@@ -137,6 +137,13 @@ test('버튼으로 보내도 기억한다', async () => {
   assert.equal(await note().count(), 1);
 });
 
+test('*의 짝이 안 맞는 글에는 붙이지 않는다', async () => {
+  await say('비 오는 날은 싫어.');
+  await finish();
+  await say('안녕 *웃는다', 'Alt+Enter');
+  assert.doesNotMatch(await lastBubble().textContent(), /OOC/);
+});
+
 test('답변을 쓰는 중에는 보낸 것으로 세지 않는다', async () => {
   await say('첫 마디야.');
   await say('비 오는 날은 싫어.'); // 아직 보낼 수 없다.

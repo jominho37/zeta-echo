@@ -57,20 +57,21 @@
 
   // 붙인 문장을 가렸다가, 답변이 끝나면 짧은 표시로 바꾼다. 글자는 그대로 두고 속성만 단다(모양은 style.css).
   function labelNotes(toLabel) {
-    const turns = [...document.querySelectorAll(SELECTOR.turn)].sort((a, b) => a.dataset.index - b.dataset.index);
     for (const note of document.querySelectorAll(SELECTOR.myNote)) {
       const label = toLabel(note.textContent);
-      if (!label) continue;
-      const reply = turns[turns.indexOf(note.closest(SELECTOR.turn)) + 1];
-      note.dataset.echo = reply && !reply.querySelector(SELECTOR.writing) ? label : '';
+      const index = Number(note.closest(SELECTOR.turn)?.dataset.index);
+      const reply = find(`${SELECTOR.turn}[data-index="${index + 1}"]`); // 바로 다음 칸이 답변이다.
+      if (!label) delete note.dataset.echo;
+      else note.dataset.echo = reply && !reply.querySelector(SELECTOR.writing) ? label : '';
     }
   }
 
   function watchNotes(toLabel) {
-    const label = () => labelNotes(toLabel);
-    new MutationObserver(label).observe(document.body, { childList: true, subtree: true, characterData: true });
+    const update = () => labelNotes(toLabel);
+    const changes = { childList: true, subtree: true, characterData: true, attributeFilter: ['data-streaming-reply'] };
+    new MutationObserver(update).observe(document.body, changes);
     document.addEventListener('click', ({ target }) => target.closest('[data-echo]')?.toggleAttribute('data-echo-open'));
-    label();
+    update();
   }
 
   globalThis.Zeta = { onSend, watchNotes };
