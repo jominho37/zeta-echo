@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- 제타 채팅 iframe을 흉내 낸 페이지. 확장이 기대는 부분(선택자, 전송, *지문* → <em>)만 있다. -->
+<div role="log"></div>
+<textarea name="message"></textarea>
+<button data-testid="chat-send-button">보내기</button>
+<script>
+  const [log, box, send] = ['[role=log]', 'textarea', 'button'].map((s) => document.querySelector(s));
+  let value = ''; // 리액트처럼 input 이벤트로 알게 된 글만 보낸다.
+  box.addEventListener('input', () => (value = box.value));
+
+  function addTurn(html) {
+    const turn = document.createElement('div');
+    turn.dataset.index = turn.dataset.key = log.children.length;
+    turn.innerHTML = html;
+    log.append(turn);
+    return turn;
+  }
+
+  function submit() {
+    if (!value.trim() || send.disabled || window.refuse) return;
+    const safe = value.replace(/</g, '&lt;').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    addTurn(`<div class="bg-bubble-user"><div class="chat"><p>${safe.replace(/\n\n/g, '</p><p>')}</p></div></div>`);
+    box.value = value = '';
+    send.disabled = true;
+    const reply = addTurn('<div class="chat" data-streaming-reply>...</div>');
+    window.finish = () => {
+      reply.innerHTML = '<div class="chat">답변</div>';
+      send.disabled = false;
+    };
+  }
+
+  send.addEventListener('click', submit);
+  box.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    submit();
+  });
+</script>
