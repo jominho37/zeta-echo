@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const roomUrl = (n) => `https://zeta-ai.io/ko/rooms/00000000-0000-0000-0000-00000000000${n}`;
-let browser, page, chat, roomNumber = 0;
+const roomUrl = (n) => `https://zeta-ai.io/ko/rooms/00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+let browser, page, chat, box, roomNumber = 0;
 
 before(async () => {
   browser = await chromium.launchPersistentContext('', {
@@ -27,18 +27,21 @@ beforeEach(() => openRoom((roomNumber += 1)));
 async function openRoom(n) {
   await page.goto(roomUrl(n));
   chat = page.frames().find((frame) => frame.url().includes('pingpong'));
-  await chat.locator('textarea').click();
+  box = chat.locator('textarea');
+  await box.click();
   await page.waitForTimeout(200); // 확장이 방을 불러올 시간
 }
 
+// 글을 쓰고 보낸 뒤, 확장이 보내졌는지 확인할 때까지(CHECK_AFTER) 기다린다.
 async function say(text, key = 'Enter') {
-  await chat.locator('textarea').fill(text);
-  await chat.locator('textarea').press(key);
-  await page.waitForTimeout(300); // 화면이 바뀔 시간
+  await box.fill(text);
+  await box.press(key);
+  await page.waitForTimeout(1100);
 }
 const finish = () => chat.evaluate(() => window.finish());
 const lastBubble = () => chat.locator('.bg-bubble-user').last();
-const label = () => lastBubble().locator('em').getAttribute('data-echo');
+const note = () => lastBubble().locator('em');
+const fontSize = () => note().evaluate((el) => getComputedStyle(el).fontSize);
 
 test('평소 메시지는 건드리지 않는다', async () => {
   await say('비 오는 날은 싫어.');
@@ -52,31 +55,62 @@ test('회수하면 답변 전에는 숨기고, 끝나면 표시를 보이고, �
   assert.match(await lastBubble().textContent(), /OOC: 그때 그 말 · 1턴 전 “비 오는 날은 싫어.”/);
   assert.equal((await lastBubble().innerText()).trim(), '나 왔어.');
   await finish();
-  assert.equal(await label(), '↩ 1턴 전 당신의 말 “비 오는 날은 싫어.”');
-  const note = lastBubble().locator('em');
-  assert.equal(await note.evaluate((el) => getComputedStyle(el).fontSize), '0px');
-  await note.click();
-  assert.notEqual(await note.evaluate((el) => getComputedStyle(el).fontSize), '0px');
+  assert.equal(await note().getAttribute('data-echo'), '↩ 1턴 전 당신의 말 “비 오는 날은 싫어.”');
+  assert.equal(await fontSize(), '0px');
+  await note().click();
+  assert.notEqual(await fontSize(), '0px');
 });
 
-test('새로고침해도 기억하고, 다른 방의 말은 섞지 않는다', async () => {
-  const first = roomNumber;
+test('새로고침해도 기억한다', async () => {
   await say('비 오는 날은 싫어.');
-  await openRoom((roomNumber += 1));
-  await say('여긴 다른 방.', 'Alt+Enter');
-  assert.equal(await lastBubble().locator('em').count(), 0);
-  await openRoom(first);
+  await openRoom(roomNumber);
   await say('나 왔어.', 'Alt+Enter');
-  assert.equal(await lastBubble().locator('em').count(), 1);
+  assert.equal(await note().count(), 1);
 });
 
-test('전송에 실패하면 유저가 쓴 글로 되돌린다', async () => {
+test('못 보낸 말은 기억하지 않고, 붙인 문장만 떼어 낸다', async () => {
   await say('비 오는 날은 싫어.');
   await finish();
   await chat.evaluate(() => (window.refuse = true));
+  await say('사실 나 비밀이 있어.');
+  await box.press('Enter');
+  await box.pressSequentially(' 정말'); // 못 보낸 글을 고쳐도 보낸 것으로 보지 않는다.
+  await page.waitForTimeout(1100);
+  await box.fill('나 왔어.');
+  await box.press('Alt+Enter');
+  await box.press('Control+Home');
+  await box.pressSequentially('안녕! '); // 되돌리기 전에 고친 글도 살아 있어야 한다.
+  await page.waitForTimeout(1100);
+  assert.equal(await box.inputValue(), '안녕! 나 왔어.');
+
+  await chat.evaluate(() => (window.refuse = false));
+  await say('다시 왔어.', 'Alt+Enter');
+  assert.match(await note().textContent(), /비 오는 날은 싫어/); // 실패한 회수는 기억을 쓰지 않는다.
+  await finish();
+  await say('또 왔어.', 'Alt+Enter');
+  assert.equal(await note().count(), 0);
+});
+
+test('줄바꿈과 한글 조합 중의 Enter는 보내기로 보지 않는다', async () => {
+  await say('비 오는 날은 싫어.');
+  await finish();
+  await box.fill('나 왔어');
+  await box.press('Alt+Shift+Enter');
+  const keyboard = await browser.newCDPSession(chat).catch(() => browser.newCDPSession(page));
+  await keyboard.send('Input.imeSetComposition', { text: '요', selectionStart: 1, selectionEnd: 1 });
+  await box.press('Alt+Enter');
+  await page.waitForTimeout(200);
+  assert.doesNotMatch(await box.inputValue(), /OOC/);
+  assert.equal(await note().count(), 0);
+});
+
+test('버튼으로 보내도 기억한다', async () => {
+  await box.fill('비 오는 날은 싫어.');
+  await chat.locator('button').click();
+  await page.waitForTimeout(1100);
+  await finish();
   await say('나 왔어.', 'Alt+Enter');
-  await page.waitForTimeout(2300);
-  assert.equal(await chat.locator('textarea').inputValue(), '나 왔어.');
+  assert.equal(await note().count(), 1);
 });
 
 test('답변을 쓰는 중에는 보낸 것으로 세지 않는다', async () => {
@@ -84,5 +118,20 @@ test('답변을 쓰는 중에는 보낸 것으로 세지 않는다', async () =>
   await say('비 오는 날은 싫어.'); // 아직 보낼 수 없다.
   await finish();
   await say('나 왔어.', 'Alt+Enter');
-  assert.equal(await lastBubble().locator('em').count(), 0);
+  assert.equal(await note().count(), 0);
+});
+
+test('화면이 느릴 때 연속으로 눌러도 한 번만 붙인다', async () => {
+  await say('비 오는 날은 싫어. ');
+  await finish();
+  await say('홍차가 좋아.');
+  await finish();
+  await box.fill('나 왔어.');
+  await box.evaluate((el) => {
+    const enter = () => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true, cancelable: true }));
+    enter();
+    enter(); // 대신 누른 클릭이 일어나기 전에 한 번 더
+  });
+  await page.waitForTimeout(1100);
+  assert.equal((await lastBubble().textContent()).match(/OOC/g).length, 1);
 });

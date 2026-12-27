@@ -12,11 +12,16 @@
   }
 
   Zeta.onSend((text, force) => {
-    if (!room) return null;
+    if (!room) return { commit() {} };
     const seed = force ? room.seeds[0] : Rules.pickRecall(room);
-    room = Rules.afterSend(room, text, seed);
-    chrome.storage.local.set({ [key]: room });
-    return seed && Rules.writeNote(seed, room.turn);
+    const next = Rules.afterSend(room, text, seed);
+    return {
+      note: seed && Rules.writeNote(seed, next.turn),
+      commit() {
+        room = next;
+        chrome.storage.local.set({ [key]: room });
+      },
+    };
   });
 
   Zeta.watchNotes((text) => {
